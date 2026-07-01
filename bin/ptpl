@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+VERSION="0.1.0"
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+LIB_DIR=$(cd -- "$SCRIPT_DIR/../lib" && pwd)
+# shellcheck source=../lib/render.bash
+. "$LIB_DIR/render.bash"
+
+usage() {
+  cat <<'EOF'
+ptpl - render prompt templates with envsubst-style placeholders
+
+usage: ptpl [-f FILE] [-o FILE] [-s] [-k]
+
+  -f, --file FILE     template file (default: stdin)
+  -o, --output FILE   output file (default: stdout)
+  -s, --strict        fail when a variable is unset
+  -k, --keep          leave unset placeholders untouched (default)
+  -h, --help          show this help
+  -V, --version       print version
+
+placeholders: $VAR and ${VAR}
+EOF
+}
+
+die() {
+  printf 'ptpl: %s\n' "$1" >&2
+  exit 1
+}
+
+template_file=""
+output_file=""
+strict=0
+
+while (($#)); do
+  case "$1" in
+    -f|--file)
+      (($# >= 2)) || { usage >&2; exit 2; }
+      template_file=$2
+      shift 2
+      ;;
+    -o|--output)
+      (($# >= 2)) || { usage >&2; exit 2; }
+      output_file=$2
+      shift 2
+      ;;
+    -s|--strict)
+      strict=1
+      shift
+      ;;
+    -k|--keep)
+      strict=0
+      shift
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    -V|--version)
+      printf 'ptpl %s\n' "$VERSION"
+      exit 0
+      ;;
+    --)
+      shift
+      break
+      ;;
+    -*)
+      printf 'ptpl: unknown option: %s\n' "$1" >&2
+      usage >&2
+      exit 2
+      ;;
+    *)
+      break
+      ;;
+  esac
+done
+
+if (($#)); then
+  printf 'ptpl: unexpected argument: %s\n' "$1" >&2
+  exit 2
+fi
+
+if [[ -n $template_file ]]; then
+  [[ -f $template_file ]] || die "template not found: $template_file"
+  [[ -r $template_file ]] || die "template not readable: $template_file"
+  input=$(cat -- "$template_file"; printf x)
+else
+  input=$(cat; printf x)
+fi
+input=${input%x}
+
+if ! render_template "$input" "$strict"; then
+  exit 1
+fi
+
+if [[ -n $output_file ]]; then
+  printf '%s' "$RENDERED" > "$output_file"
+else
+  printf '%s' "$RENDERED"
+fi
